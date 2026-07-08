@@ -1,0 +1,529 @@
+<title>Reservas de Ouro por País</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  .viz-root {
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* blue - magnitude bars */
+    --seq-100:        #cde2fb;
+    --seq-450:        #2a78d6;
+    --good:           #0ca30c;
+    --critical:       #d03b3b;
+    --muted-fill:     #efeeea;
+  }
+  @media (prefers-color-scheme: dark) {
+    .viz-root {
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5;
+      --seq-100:        #184f95;
+      --seq-450:        #3987e5;
+      --good:           #0ca30c;
+      --critical:       #e66767;
+      --muted-fill:     #232320;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .viz-root {
+    background: var(--page-plane);
+    color: var(--text-primary);
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh;
+    padding: 24px 20px 60px;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+
+  header.page-head { margin-bottom: 20px; }
+  header.page-head h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header.page-head p { margin: 0; color: var(--text-secondary); font-size: 13.5px; }
+  header.page-head a { color: var(--text-secondary); }
+
+  /* stat tiles */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .tile {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .tile .label { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .tile .value { font-size: 22px; font-weight: 600; }
+  .tile .sub { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+
+  /* controls */
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+    padding: 10px 12px;
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--muted-fill);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .seg button.active { background: var(--surface-1); color: var(--text-primary); font-weight: 600; box-shadow: 0 1px 2px var(--border); }
+  select, input[type="search"] {
+    font-family: inherit;
+    font-size: 12.5px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--surface-1);
+    color: var(--text-primary);
+  }
+  input[type="search"] { min-width: 180px; }
+  .controls .spacer { flex: 1; }
+  .view-toggle { margin-left: auto; }
+
+  /* chart card */
+  .card {
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 18px 20px 10px;
+    margin-bottom: 22px;
+  }
+  .card h2 { font-size: 14px; margin: 0 0 14px; font-weight: 600; }
+  .card h2 .n { color: var(--text-muted); font-weight: 400; }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 150px 1fr 84px;
+    align-items: center;
+    gap: 10px;
+    height: 26px;
+    margin-bottom: 6px;
+    position: relative;
+  }
+  .bar-row .name {
+    font-size: 12.5px;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .bar-track { position: relative; height: 100%; }
+  .bar-fill {
+    position: absolute;
+    left: 0; top: 5px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--series-1);
+    transition: width .3s ease;
+  }
+  .bar-row .val { font-size: 12px; color: var(--text-secondary); text-align: right; font-variant-numeric: tabular-nums; }
+  .bar-row:hover .bar-fill { filter: brightness(1.08); }
+  .bar-row .tip {
+    display: none;
+    position: absolute;
+    left: 150px; top: -34px;
+    background: var(--text-primary);
+    color: var(--surface-1);
+    font-size: 11.5px;
+    padding: 6px 9px;
+    border-radius: 6px;
+    white-space: nowrap;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .bar-row:hover .tip, .bar-row:focus-within .tip { display: block; }
+
+  /* table */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  thead th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--gridline);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  thead th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  thead th .arrow { color: var(--text-muted); font-size: 10px; margin-left: 3px; }
+  tbody td { padding: 7px 10px; border-bottom: 1px solid var(--gridline); }
+  tbody tr:hover { background: var(--muted-fill); }
+  .delta-up { color: var(--good); }
+  .delta-down { color: var(--critical); }
+  .delta-flat { color: var(--text-muted); }
+  .table-wrap { overflow-x: auto; }
+  .table-scroll { max-height: 480px; overflow-y: auto; }
+
+  footer.foot {
+    margin-top: 8px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    text-align: center;
+  }
+  footer.foot a { color: var(--text-muted); }
+
+  .empty { padding: 24px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+  @media (max-width: 720px) {
+    .tiles { grid-template-columns: repeat(2, 1fr); }
+    .bar-row { grid-template-columns: 92px 1fr 60px; }
+  }
+</style>
+
+<div class="viz-root">
+  <div class="wrap">
+    <header class="page-head">
+      <h1>Reservas de Ouro por País</h1>
+      <p id="subtitle">Carregando dados ao vivo do World Gold Council…</p>
+    </header>
+
+    <div class="tiles" id="tiles"></div>
+
+    <div class="controls">
+      <div class="seg" id="metricSeg">
+        <button data-metric="tonnes" class="active">Toneladas</button>
+        <button data-metric="usdMillions">US$ M</button>
+        <button data-metric="holdingsPct">% das reservas</button>
+      </div>
+      <div class="seg" id="viewSeg">
+        <button data-view="countries" class="active">Países</button>
+        <button data-view="regions">Regiões</button>
+      </div>
+      <select id="regionFilter"><option value="">Todas as regiões</option></select>
+      <select id="incomeFilter"><option value="">Todas as rendas</option></select>
+      <div class="spacer"></div>
+      <input type="search" id="search" placeholder="Buscar país…" />
+    </div>
+
+    <div class="card">
+      <h2 id="chartTitle">Top 15 por toneladas <span class="n" id="chartN"></span></h2>
+      <div id="chart"></div>
+    </div>
+
+    <div class="card table-wrap">
+      <h2>Todos os países <span class="n" id="tableN"></span></h2>
+      <div class="table-scroll">
+        <table id="table">
+          <thead>
+            <tr>
+              <th data-key="name">País</th>
+              <th data-key="region">Região</th>
+              <th data-key="incomeGroup">Renda</th>
+              <th data-key="tonnes" class="num">Toneladas</th>
+              <th data-key="usdMillions" class="num">US$ M</th>
+              <th data-key="holdingsPct" class="num">% reservas</th>
+              <th data-key="yoy" class="num">Var. anual</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer class="foot" id="foot"></footer>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var METRIC_LABELS = { tonnes: "Toneladas", usdMillions: "US$ M", holdingsPct: "% das reservas" };
+  var state = {
+    data: null,
+    metric: "tonnes",
+    view: "countries",
+    region: "",
+    income: "",
+    search: "",
+    sortKey: "tonnes",
+    sortDir: "down",
+  };
+
+  function fmt(n, decimals) {
+    if (n === null || n === undefined || isNaN(n)) return "—";
+    return n.toLocaleString("pt-BR", { minimumFractionDigits: decimals || 0, maximumFractionDigits: decimals || 0 });
+  }
+
+  function compactNumber(n) {
+    if (n >= 1000) return (n / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + "k";
+    return fmt(n);
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function filteredCountries() {
+    var d = state.data.countries;
+    return d.filter(function (c) {
+      if (state.region && c.region !== state.region) return false;
+      if (state.income && c.incomeGroup !== state.income) return false;
+      if (state.search && c.name.toLowerCase().indexOf(state.search.toLowerCase()) === -1) return false;
+      return true;
+    });
+  }
+
+  function regionAgg() {
+    var rows = filteredCountries();
+    var byRegion = {};
+    rows.forEach(function (c) {
+      if (!byRegion[c.region]) byRegion[c.region] = { name: c.region, region: c.region, incomeGroup: "", tonnes: 0, usdMillions: 0, holdingsPctSum: 0, holdingsPctCount: 0, tonnesPrevYear: 0, count: 0 };
+      var r = byRegion[c.region];
+      r.tonnes += c.tonnes;
+      r.usdMillions += c.usdMillions || 0;
+      if (c.holdingsPct != null) { r.holdingsPctSum += c.holdingsPct; r.holdingsPctCount++; }
+      if (c.tonnesPrevYear != null) r.tonnesPrevYear += c.tonnesPrevYear;
+      r.count++;
+    });
+    return Object.keys(byRegion).map(function (k) {
+      var r = byRegion[k];
+      r.holdingsPct = r.holdingsPctCount ? r.holdingsPctSum / r.holdingsPctCount : null;
+      return r;
+    });
+  }
+
+  function currentRows() {
+    return state.view === "regions" ? regionAgg() : filteredCountries();
+  }
+
+  function renderTiles() {
+    var d = state.data;
+    var totalTonnes = d.countries.reduce(function (a, c) { return a + c.tonnes; }, 0);
+    var top = d.countries[0];
+    var avgPct = d.countries.reduce(function (a, c) { return a + (c.holdingsPct || 0); }, 0) / d.countries.length;
+    var tiles = [
+      { label: "Total rastreado", value: compactNumber(totalTonnes) + " t", sub: d.countryCount + " países" },
+      { label: "Maior detentor", value: top.name, sub: fmt(top.tonnes) + " t" },
+      { label: "Média ouro/reservas", value: avgPct.toFixed(1) + "%", sub: "média simples entre países" },
+      { label: "Dado de referência", value: d.asOfDate.slice(0, 4), sub: "fim de ano" },
+    ];
+    var box = document.getElementById("tiles");
+    box.innerHTML = "";
+    tiles.forEach(function (t) {
+      var tile = el("div", "tile");
+      tile.appendChild(el("div", "label", t.label));
+      tile.appendChild(el("div", "value", t.value));
+      tile.appendChild(el("div", "sub", t.sub));
+      box.appendChild(tile);
+    });
+  }
+
+  function renderFilters() {
+    var regions = Array.from(new Set(state.data.countries.map(function (c) { return c.region; }))).sort();
+    var incomes = Array.from(new Set(state.data.countries.map(function (c) { return c.incomeGroup; }))).sort();
+    var rf = document.getElementById("regionFilter");
+    var inf = document.getElementById("incomeFilter");
+    regions.forEach(function (r) { var o = el("option"); o.value = r; o.textContent = r; rf.appendChild(o); });
+    incomes.forEach(function (i) { var o = el("option"); o.value = i; o.textContent = i; inf.appendChild(o); });
+  }
+
+  function renderChart() {
+    var rows = currentRows().slice().sort(function (a, b) { return b[state.metric] - a[state.metric]; });
+    var top = rows.slice(0, 15);
+    var max = top.length ? top[0][state.metric] : 1;
+    var chart = document.getElementById("chart");
+    chart.innerHTML = "";
+
+    document.getElementById("chartTitle").firstChild.textContent =
+      (state.view === "regions" ? "Top regiões por " : "Top 15 por ") + METRIC_LABELS[state.metric].toLowerCase() + " ";
+    document.getElementById("chartN").textContent = "(" + top.length + " de " + rows.length + ")";
+
+    if (!top.length) {
+      chart.appendChild(el("div", "empty", "Nenhum país corresponde aos filtros."));
+      return;
+    }
+
+    top.forEach(function (c) {
+      var row = el("div", "bar-row");
+      row.tabIndex = 0;
+      row.appendChild(el("div", "name", c.name));
+      var track = el("div", "bar-track");
+      var fill = el("div", "bar-fill");
+      var pct = max > 0 ? (c[state.metric] / max) * 100 : 0;
+      fill.style.width = pct + "%";
+      track.appendChild(fill);
+      row.appendChild(track);
+
+      var valText = state.metric === "holdingsPct" ? (c[state.metric] != null ? c[state.metric].toFixed(1) + "%" : "—")
+                    : state.metric === "usdMillions" ? "$" + compactNumber(c[state.metric])
+                    : fmt(c[state.metric]) + " t";
+      row.appendChild(el("div", "val", valText));
+
+      var tip = el("div", "tip");
+      var yoy = (c.tonnesPrevYear != null && c.tonnes != null) ? c.tonnes - c.tonnesPrevYear : null;
+      var yoyText = yoy == null ? "" : (yoy > 0.05 ? " · +" + fmt(yoy, 1) + " t vs ano anterior" : yoy < -0.05 ? " · " + fmt(yoy, 1) + " t vs ano anterior" : " · estável vs ano anterior");
+      tip.textContent = (c.region || "") + (c.incomeGroup ? " · " + c.incomeGroup : "") + yoyText;
+      row.appendChild(tip);
+      chart.appendChild(row);
+    });
+  }
+
+  function sortRows(rows) {
+    var key = state.sortKey, dir = state.sortDir === "down" ? -1 : 1;
+    return rows.slice().sort(function (a, b) {
+      var av = key === "yoy" ? (a.tonnes - (a.tonnesPrevYear != null ? a.tonnesPrevYear : a.tonnes)) : a[key];
+      var bv = key === "yoy" ? (b.tonnes - (b.tonnesPrevYear != null ? b.tonnesPrevYear : b.tonnes)) : b[key];
+      if (av == null) av = typeof bv === "string" ? "" : -Infinity;
+      if (bv == null) bv = typeof av === "string" ? "" : -Infinity;
+      if (typeof av === "string") return dir === -1 ? bv.localeCompare(av) : av.localeCompare(bv);
+      return dir === -1 ? bv - av : av - bv;
+    });
+  }
+
+  function renderTable() {
+    var rows = sortRows(currentRows());
+    var tbody = document.querySelector("#table tbody");
+    tbody.innerHTML = "";
+    document.getElementById("tableN").textContent = "(" + rows.length + ")";
+
+    document.querySelectorAll("#table thead th").forEach(function (th) {
+      var base = th.textContent.replace(" ▲", "").replace(" ▼", "");
+      th.textContent = base;
+      if (th.dataset.key === state.sortKey) {
+        th.textContent = base + (state.sortDir === "down" ? " ▼" : " ▲");
+      }
+    });
+
+    if (!rows.length) {
+      var tr = document.createElement("tr");
+      var td = el("td", "empty", "Nenhum país corresponde aos filtros.");
+      td.colSpan = 7;
+      tr.appendChild(td);
+      tbody.appendChild(tr);
+      return;
+    }
+
+    rows.forEach(function (c) {
+      var tr = document.createElement("tr");
+      tr.appendChild(el("td", null, c.name));
+      tr.appendChild(el("td", null, c.region || "—"));
+      tr.appendChild(el("td", null, c.incomeGroup || "—"));
+      tr.appendChild(el("td", "num", fmt(c.tonnes, 1)));
+      tr.appendChild(el("td", "num", c.usdMillions != null ? "$" + fmt(c.usdMillions) : "—"));
+      tr.appendChild(el("td", "num", c.holdingsPct != null ? c.holdingsPct.toFixed(1) + "%" : "—"));
+
+      var yoyTd = el("td", "num");
+      if (c.tonnesPrevYear != null) {
+        var yoy = c.tonnes - c.tonnesPrevYear;
+        var cls = yoy > 0.05 ? "delta-up" : yoy < -0.05 ? "delta-down" : "delta-flat";
+        var arrow = yoy > 0.05 ? "▲ " : yoy < -0.05 ? "▼ " : "· ";
+        yoyTd.className = "num " + cls;
+        yoyTd.textContent = arrow + fmt(Math.abs(yoy), 1) + " t";
+      } else {
+        yoyTd.textContent = "—";
+      }
+      tr.appendChild(yoyTd);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderAll() {
+    renderChart();
+    renderTable();
+  }
+
+  function renderFoot() {
+    var d = state.data;
+    var fetched = new Date(d.fetchedAt);
+    document.getElementById("subtitle").innerHTML =
+      "Dado de referência: <strong>" + d.asOfDate + "</strong> · fonte: " +
+      '<a href="' + d.sourcePage + '" target="_blank" rel="noopener">World Gold Council · Goldhub</a>';
+    document.getElementById("foot").textContent =
+      "Atualizado automaticamente via GitHub Actions · última busca " + fetched.toLocaleString("pt-BR") +
+      " · " + d.countryCount + " países/instituições cobertos";
+  }
+
+  function wireControls() {
+    document.getElementById("metricSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button");
+      if (!btn) return;
+      document.querySelectorAll("#metricSeg button").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      state.metric = btn.dataset.metric;
+      state.sortKey = state.metric === "tonnes" ? "tonnes" : state.metric;
+      renderAll();
+    });
+    document.getElementById("viewSeg").addEventListener("click", function (e) {
+      var btn = e.target.closest("button");
+      if (!btn) return;
+      document.querySelectorAll("#viewSeg button").forEach(function (b) { b.classList.remove("active"); });
+      btn.classList.add("active");
+      state.view = btn.dataset.view;
+      renderAll();
+    });
+    document.getElementById("regionFilter").addEventListener("change", function (e) {
+      state.region = e.target.value; renderAll();
+    });
+    document.getElementById("incomeFilter").addEventListener("change", function (e) {
+      state.income = e.target.value; renderAll();
+    });
+    document.getElementById("search").addEventListener("input", function (e) {
+      state.search = e.target.value; renderAll();
+    });
+    document.querySelectorAll("#table thead th").forEach(function (th) {
+      th.addEventListener("click", function () {
+        var key = th.dataset.key;
+        if (state.sortKey === key) {
+          state.sortDir = state.sortDir === "down" ? "up" : "down";
+        } else {
+          state.sortKey = key;
+          state.sortDir = "down";
+        }
+        renderTable();
+      });
+    });
+  }
+
+  fetch("data/gold-reserves.json", { cache: "no-store" })
+    .then(function (r) { return r.json(); })
+    .then(function (data) {
+      state.data = data;
+      renderTiles();
+      renderFilters();
+      wireControls();
+      renderAll();
+      renderFoot();
+    })
+    .catch(function (err) {
+      document.getElementById("subtitle").textContent = "Erro ao carregar os dados: " + err.message;
+    });
+})();
+</script>
